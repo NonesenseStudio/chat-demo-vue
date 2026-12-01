@@ -20,7 +20,7 @@ import ImportHistory from './ImportHistory.vue'
 import ExportHistory from './ExportHistory.vue'
 import SettingCell from './SettingCell.vue'
 import { useApiKeyEditor } from './useApiKeyForm'
-import { useHistoryDelete, useHistoryImport } from './useSettingsForms'
+import { useHistoryDelete, type HistoryImport } from './useSettingsForms'
 import ThemeSetting from './ThemeSetting.vue'
 import LocaleSetting from './LocaleSetting.vue'
 import TtsVoiceSetting from './TtsVoiceSetting.vue'
@@ -37,17 +37,24 @@ const sectionIcons = {
   data: IconDataOutline16,
 } as const
 
+const props = defineProps<{ historyImport: HistoryImport }>()
 const t = useTranslate()
 const isMobile = useIsMobile()
 const dialogStore = useSettingsDialogStore()
 const section = ref<SettingsSection>(dialogStore.section)
 const apiKeyEditor = useApiKeyEditor()
-const historyImport = useHistoryImport()
 const historyDelete = useHistoryDelete()
 const chat = useChatStore()
 const historyBusy = computed(
-  () => historyImport.busy || historyDelete.busy || chat.importingHistory
+  () => props.historyImport.busy || historyDelete.busy || chat.importingHistory
 )
+
+const close = () => {
+  if (!historyDelete.busy) {
+    props.historyImport.dismiss()
+    closeSettings()
+  }
+}
 </script>
 
 <template>
@@ -56,7 +63,7 @@ const historyBusy = computed(
     closable
     :dialog-class="styles.dialog"
     :main-class="styles.dialogMain"
-    @close="() => (!historyDelete.busy ? closeSettings() : null)"
+    @close="close"
   >
     <div role="tablist" :class="styles.navigation">
       <button

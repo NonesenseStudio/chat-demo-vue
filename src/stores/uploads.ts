@@ -2,7 +2,11 @@ import { defineStore } from 'pinia'
 import { describeUploadError, describeUploadQuota, getUploadPurpose } from '@/services/attachments'
 import { isRetryableApiError } from '@/services/api/errors'
 import { uploadFile } from '@/services/api/client'
+import { loadFile } from '@/services/chat/db'
+import type { FileAttachment } from '@/services/chat/types'
 import type { LinkedMessage, TranslationMessage } from '@/i18n'
+import { getAbortReason, throwIfAborted } from '@/utils/abort'
+import { isUploadImageOversized } from '@/utils/resizeUploadImage'
 
 /**
  * 上传任务按附件的本地 id 登记：输入框选中即开始上传，全部成功后携带 serverId 发送，
@@ -57,7 +61,7 @@ const enqueueUpload = (
   new Promise<string>((resolve, reject) => {
     queue.push(async () => {
       if (signal.aborted) {
-        reject(signal.reason)
+        reject(getAbortReason(signal))
         return
       }
       try {
@@ -127,3 +131,28 @@ export const useUploadsStore = defineStore('uploads', {
 })
 
 const pendingUploads = new Map<string, { promise: Promise<string>; controller: AbortController }>()
+
+/** 检查旧图片的 file_id。超限返回 null 以触发补传，无法读取原件时保留原 ID。 */
+export const checkImageFileIds = async (files: FileAttachment[], signal: AbortSignal) => {
+  const checked = new Map<string, string | null>()
+  const uploads = useUploadsStore()
+  for (const file of files) {
+    if (!file.isImage || !file.serverId || file.imageSizeChecked || checked.has(file.id)) {
+      continue
+    }
+    throwIfAborted(signal)
+    const oversized = await loadFile(file.id)
+      .then((blob) => blob && isUploadImageOversized(blob))
+      .catch(() => undefined)
+    throwIfAborted(signal)
+    if (oversized === undefined) {
+      continue
+    }
+    const task = uploads.tasks[file.id]
+    if (oversized && task?.status === 'done' && task.serverId === file.serverId) {
+      uploads.cancel(file.id)
+    }
+    checked.set(file.id, oversized ? null : file.serverId)
+  }
+  return checked
+}

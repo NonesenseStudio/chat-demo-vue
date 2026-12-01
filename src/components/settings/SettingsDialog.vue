@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useSettingsDialogStore } from '@/stores/settingsDialog'
 import SettingsContent from './SettingsContent.vue'
+import { useHistoryImport } from './useSettingsForms'
 
 /**
  * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）与「数据管理」（API Key、导入、导出、删除）。
@@ -9,8 +10,9 @@ import SettingsContent from './SettingsContent.vue'
  */
 const dialog = useSettingsDialogStore()
 const open = computed(() => dialog.open)
+const historyImport = useHistoryImport()
 </script>
 
 <template>
-  <SettingsContent v-if="open" />
+  <SettingsContent v-if="open" :history-import="historyImport" />
 </template>

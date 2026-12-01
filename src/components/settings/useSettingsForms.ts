@@ -1,4 +1,4 @@
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { clearHistory, importHistory } from '@/services/chat/backup'
 import { showToast } from '@/stores/toast'
 import type { Status } from './settingStatus'
@@ -6,20 +6,21 @@ import type { Status } from './settingStatus'
 /** 选文件后先提示覆盖；确认后才检查文件并执行导入，任何错误都提示导入失败。 */
 export const useHistoryImport = () => {
   const file = ref<File | null>(null)
-  const busy = ref(false)
+  const progress = ref<{ processed: number; total?: number } | null>(null)
   const status = ref<Status>(null)
-  const importing = ref(false)
+  const busy = computed(() => progress.value !== null)
   const confirm = async () => {
     const archive = file.value
-    if (!archive || importing.value) {
+    if (!archive || busy.value) {
       return
     }
-    importing.value = true
     file.value = null
-    busy.value = true
+    progress.value = { processed: 0 }
     status.value = null
     try {
-      const count = await importHistory(archive)
+      const count = await importHistory(archive, (processed, total) => {
+        progress.value = { processed, total }
+      })
       status.value = {
         key: count === 1 ? 'historyImportedOne' : 'historyImported',
         params: { count },
@@ -27,19 +28,23 @@ export const useHistoryImport = () => {
     } catch {
       status.value = { key: 'historyImportFailed', error: true }
     } finally {
-      importing.value = false
-      busy.value = false
+      progress.value = null
     }
   }
   return reactive({
     file,
     busy,
+    progress,
     status,
     select: (selected: File) => {
       file.value = selected
     },
     cancel: () => {
       file.value = null
+    },
+    dismiss: () => {
+      file.value = null
+      status.value = null
     },
     confirm,
   })
